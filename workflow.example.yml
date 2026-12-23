@@ -14,5 +14,5 @@ jobs:
       - run: |   # builds an empty copy of your database from your own migrations. Storage and Realtime only start if your SQL mentions them.
           for part in storage realtime; do grep -rqi --include='*.sql' $part supabase || export SUPABASE_${part^^}_ENABLED=false; done
           supabase db start
-      - uses: jam2342/credit-check@COMMIT
+      - uses: jam2342/credit-check@64b19ff76bf1fa384a85f9f09683ee1b4969385e
         # with: {throwaway: true}   # needed if your seed file adds test users
