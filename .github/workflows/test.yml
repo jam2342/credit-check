@@ -1,0 +1,76 @@
+name: test
+on: [push, pull_request]
+permissions: {contents: read}
+jobs:
+  real-supabase:   # start Supabase, find the holes, attack it over the web API, apply the printed fixes, attack again
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: {persist-credentials: false}
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1
+        with: {version: 3.8.0}
+      - working-directory: tests/app
+        run: |
+          supabase init --yes </dev/null
+          sed -i 's/54322/55322/' supabase/config.jsonc   # not the usual port, to test that too
+          supabase start -x studio,imgproxy,realtime,edge-runtime,logflare,vector,mailpit,supavisor,postgres-meta,storage-api > /dev/null 2>&1
+          supabase status -o env 2>/dev/null | grep -E '^(API_URL|ANON_KEY|DB_URL)=' | tr -d '"' >> $GITHUB_ENV
+      - id: before
+        continue-on-error: true
+        uses: ./
+        with: {folder: tests/app}
+      - run: |
+          test "${{ steps.before.outcome }}" = failure
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -At -f one-minute-check.sql | tee quick; test "$(grep -cE 'profiles.credits|profiles.plan|add_credits' quick)" = 3
+          test "$(psql "$DB_URL" -Atc 'select count(*) from auth.users')" = 0
+          bash tests/attack.sh | tee a1; grep -q 'RESULT credits=1000005 plan=pro name=b' a1
+          PYTHONPATH="$RUNNER_TEMP/credit-check" python3 credit_check.py --folder tests/app > /dev/null && exit 1 || test $? = 2   # a user exists now, so it must refuse
+          PYTHONPATH="$RUNNER_TEMP/credit-check" python3 credit_check.py --folder tests/app --throwaway | tee shown || true
+          grep -E '^    revoke' shown | sort -u > fixes.sql; psql "$DB_URL" -v ON_ERROR_STOP=1 -q -f fixes.sql; psql "$DB_URL" -qc "notify pgrst, 'reload schema'"; sleep 2
+      - run: |   # no attack works now, but the list still names profiles: users may insert rows and edit the id. Close both, and only sign-up is left.
+          PYTHONPATH="$RUNNER_TEMP/credit-check" python3 credit_check.py --folder tests/app --throwaway --strict --json ways.json > /dev/null && exit 1 || test $? = 1
+          test "$(jq -c '[.confirmed, [.ways_in[].name]]' ways.json)" = '[[],["auth.users","public.profiles"]]'
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -qc 'revoke insert, update on public.profiles from anon, authenticated; grant update (name) on public.profiles to authenticated'
+          PYTHONPATH="$RUNNER_TEMP/credit-check" python3 credit_check.py --folder tests/app --throwaway --strict --json ways.json > /dev/null && exit 1 || test $? = 1
+          test "$(jq -c '[.ways_in[].name]' ways.json)" = '["auth.users"]'
+          printf '[[allow]]\nname = "auth.users"\nreason = "Sign-up gives everyone an empty profile"\n' > tests/app/credit-check.toml
+      - uses: ./
+        with: {folder: tests/app, throwaway: true, strict: true}
+      - run: |
+          bash tests/attack.sh | tee a2; grep -q 'RESULT credits=0 plan=free name=b' a2; echo ALL GOOD
+  template:   # start the database the way workflow.example.yml does, and find the same holes
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: {persist-credentials: false}
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1
+        with: {version: 3.8.0}
+      - working-directory: tests/app
+        run: |
+          supabase init --yes </dev/null
+          yq '.jobs.credits.steps[2].run' ../../workflow.example.yml | tee start.sh; bash -e start.sh
+          docker ps -a --format '{{.Names}}'; test -z "$(docker images -q '*/supabase/storage-api')"
+      - id: check
+        continue-on-error: true
+        uses: ./
+        with: {folder: tests/app}
+      - run: |
+          test "${{ steps.check.outcome }}" = failure
+          PYTHONPATH="$RUNNER_TEMP/credit-check" python3 credit_check.py --folder tests/app --json out.json > /dev/null || true
+          test "$(jq -c '[.confirmed[].name] | sort' out.json)" = '["public.add_credits()","public.profiles.credits","public.profiles.plan"]'
+  proofs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: {persist-credentials: false}
+      - run: |
+          curl -sfLo e.tgz https://github.com/leanprover/elan/releases/download/v4.5.0/elan-x86_64-unknown-linux-gnu.tar.gz
+          echo "797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4  e.tgz" | sha256sum -c
+          tar xzf e.tgz && ./elan-init -y --default-toolchain leanprover/lean4:v4.37.1
+          export PATH="$HOME/.elan/bin:$(ls -d /usr/lib/postgresql/*/bin | tail -1):$PATH"
+          lean tests/Proofs.lean && echo "PROOFS OK"
+          python3 -m venv v && v/bin/pip install -q --require-hashes --only-binary :all: -r requirements.txt
+          v/bin/python -B tests/test_all.py

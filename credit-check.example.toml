@@ -1,0 +1,9 @@
+# Optional. Save as credit-check.toml in your project folder.
+
+# Columns the tool wouldn't recognise by name
+columns = ["public.api_keys.tokens"]
+
+# Things you've looked at and are happy with. A reason is required.
+[[allow]]
+name = "public.start_trial()"
+reason = "Everyone gets one free trial"

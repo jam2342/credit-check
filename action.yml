@@ -1,0 +1,17 @@
+name: Credit Check
+description: Tries to give a user free credits or a paid plan on a local copy of your Supabase database, and fails the build if it works.
+inputs:
+  folder: {description: Folder that holds your supabase directory, default: "."}
+  dsn: {description: "Local database address. Leave it out to use the one the Supabase CLI starts.", default: ""}
+  throwaway: {description: "Set to true if your seed file adds test users.", default: "false"}
+  strict: {description: "Set to true to also fail when there is a way in that credit-check.toml does not allow.", default: "false"}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env: {FOLDER: "${{ inputs.folder }}", DSN: "${{ inputs.dsn }}", TOOL: "${{ github.action_path }}", THROWAWAY: "${{ inputs.throwaway }}", STRICT: "${{ inputs.strict }}"}
+      run: |
+        python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' || { echo "Credit Check needs Python 3.11 or newer. Add actions/setup-python before it."; exit 2; }
+        args=(--folder "$FOLDER"); [ -z "$DSN" ] || args+=(--dsn "$DSN"); [ "$THROWAWAY" != true ] || args+=(--throwaway); [ "$STRICT" != true ] || args+=(--strict)
+        python3 -m pip install -q --disable-pip-version-check --upgrade --target "$RUNNER_TEMP/credit-check" --require-hashes --only-binary :all: -r "$TOOL/requirements.txt"
+        PYTHONPATH="$RUNNER_TEMP/credit-check" python3 "$TOOL/credit_check.py" "${args[@]}"

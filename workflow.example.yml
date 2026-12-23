@@ -1,0 +1,18 @@
+# Save as .github/workflows/credit-check.yml
+name: Credit Check
+on: pull_request
+permissions: {contents: read}   # it can read your code and nothing else
+jobs:
+  credits:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: {persist-credentials: false}
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1
+        with: {version: 3.8.0}
+      - run: |   # builds an empty copy of your database from your own migrations. Storage and Realtime only start if your SQL mentions them.
+          for part in storage realtime; do grep -rqi --include='*.sql' $part supabase || export SUPABASE_${part^^}_ENABLED=false; done
+          supabase db start
+      - uses: jam2342/credit-check@COMMIT
+        # with: {throwaway: true}   # needed if your seed file adds test users
