@@ -1,5 +1,7 @@
 # Credit Check
 
+[![test](https://github.com/jam2342/credit-check/actions/workflows/test.yml/badge.svg)](https://github.com/jam2342/credit-check/actions/workflows/test.yml)
+
 Can a user of your Supabase app give themselves free credits or a paid plan? This tries it for real on a local copy and fails your build if it works.
 
 ## Add it to your project
