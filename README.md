@@ -5,7 +5,9 @@
 Can a user of your Supabase app give themselves free credits or a paid plan? This tries it for real on a local copy and fails your build if it works.
 
 ## Add it to your project
-Copy `workflow.example.yml` to `.github/workflows/credit-check.yml`. It then runs on every pull request. It works on GitHub's free runners and needs no keys.
+For a quick look, paste [`one-minute-check.sql`](one-minute-check.sql) into the Supabase SQL editor. It only reads settings. A row means there's something to review. It can list harmless rows and miss some functions.
+
+For the full check, copy [`workflow.example.yml`](workflow.example.yml) to `.github/workflows/credit-check.yml`. It then runs on every pull request. It works on GitHub's free runners and needs no keys. Use a throwaway local database with test data only.
 
 On your own computer, run `supabase db start` in your project (or `supabase start`, if you want the rest of Supabase too), then get this repo somewhere else and point it at your project:
 
@@ -17,9 +19,15 @@ On your own computer, run `supabase db start` in your project (or `supabase star
 
 It needs Python 3.11 or newer. It reads the database port and schemas from your `supabase/config.toml` or `config.jsonc`. If your seed file adds test users, add `--throwaway`. Other build services work the same way, because it only needs a local Supabase. `--json FILE` saves the results for other tools. Exit code 0 means nothing was confirmed, 1 means a hole was confirmed, 2 means it couldn't run.
 
-For a quick look first, paste `one-minute-check.sql` into the Supabase SQL editor. It only reads settings. It can list harmless rows and miss some functions, so use the full tool to be sure.
-
 `credit-check.toml` is optional. Use it to name columns the tool wouldn't recognise, or to accept something on purpose, with a reason.
+
+## Want me to check your billing code?
+
+The free checks above don't cover billing retries. I test what happens when a payment arrives twice, a job gets charged twice or a refund runs twice. You get the steps to reproduce each problem, a fix and a retest.
+
+It's **$399 total**, with **$100 to start**. If I find nothing, I refund the $100.
+
+DM me on the platform where you saw my post and tell me how your app handles credits. I only need the relevant database code once we agree on scope. Never send keys, customer data or access to your live database. GitHub issues are public, so keep code and results out of them.
 
 ## What it does
 1. Makes two pretend users in a local copy of your database.
